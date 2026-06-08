@@ -1,0 +1,226 @@
+MQTT-Based Smart Pet Care System
+Remote Feeding Full Process  UML Sequence Diagram - Complete Pseudo-Code
+Activity Led Learning
+CUH405CMD2526MARJUL - Class2-Team6
+Author: Yuanjie Ye(yey29@coventry.ac.uk)
+
+
+// Global persistent state
+SYSTEM_STATE = {
+    feeder_food_remaining = RANDOM_INTEGER(15, 85)  // Random initial 15%-85%
+    last_feed_time = 0
+    pet_health_history = EMPTY_LIST
+}
+
+
+
+
+// Pet Owner Module
+MODULE PetOwner
+    FUNCTION click_remote_feed(optional: portion)
+        IF portion IS NULL THEN
+            portion = RANDOM_INTEGER(1, 3)
+        END IF
+        PRINT: "[Pet Owner] Clicked remote feed, selected portion: {portion}"
+        RETURN ("feed_request", portion)
+    END FUNCTION
+
+    FUNCTION display_result(result)
+        PRINT: "[Pet Owner] Received result: {result}"
+    END FUNCTION
+END MODULE
+
+
+// Authentication Client Module
+MODULE AuthClient
+    FUNCTION verify_user_permission(user_id)
+        PRINT: "[Auth System] Verifying feeding permission for user {user_id}..."
+        WAIT 0.3 seconds
+        
+        IF RANDOM_FLOAT() < 0.95 THEN  // 95% success rate
+            PRINT: "[Auth System] Permission verified successfully"
+            RETURN TRUE
+        ELSE
+            PRINT: "[Auth System] Permission denied: User not bound to this device"
+            RETURN FALSE
+        END IF
+    END FUNCTION
+END MODULE
+
+
+// Database Client Module
+MODULE DatabaseClient
+    FUNCTION save_operation_log(log_data)
+        PRINT: "[Database] Saved operation log: Action={log_data.action}, Result={log_data.result}"
+        WAIT 0.2 seconds
+        RETURN TRUE
+    END FUNCTION
+
+    FUNCTION get_pet_health_baseline(pet_id)
+        PRINT: "[Database] Querying health baseline for pet {pet_id}"
+        RETURN {
+            temp_range: (37.2 + RANDOM_FLOAT(-0.2, 0.2), 39.3 + RANDOM_FLOAT(-0.2, 0.2)),
+            activity_range: (80 + RANDOM_INTEGER(-20, 20), 550 + RANDOM_INTEGER(-50, 50))
+        }
+    END FUNCTION
+
+    FUNCTION save_alert_log(alert_data)
+        PRINT: "[Database] Saved alert log: Type={alert_data.type}, Level={alert_data.level}"
+        RETURN TRUE
+    END FUNCTION
+END MODULE
+
+
+// Alert Module
+MODULE AlertModule
+    FUNCTION trigger_food_shortage_alert(remaining)
+        PRINT: "[Alert System] TRIGGERED FOOD SHORTAGE ALERT! Current remaining: {remaining}%"
+        PRINT: "[Alert System] Published alert to topic: petcare/alert/feeder"
+    END FUNCTION
+END MODULE
+
+
+// Smart Feeder Device Module
+MODULE SmartFeeder
+    FUNCTION initialize(device_id)
+        device_id = device_id
+        food_remaining = SYSTEM_STATE.feeder_food_remaining
+        online_status = IF RANDOM_FLOAT() < 0.98 THEN "online" ELSE "offline"  // 2% offline probability
+    END FUNCTION
+
+    FUNCTION get_status()
+        PRINT: "[SmartFeeder {device_id}] Returning status: Online={online_status}, Remaining={food_remaining}%"
+        RETURN {
+            "status": online_status,
+            "food_remaining": food_remaining
+        }
+    END FUNCTION
+
+    FUNCTION execute_feed(portion)
+        PRINT: "[SmartFeeder {device_id}] Executing feeding, portion: {portion}"
+        consumption_per_portion = RANDOM_INTEGER(4, 6)  // 4%-6% per portion
+        food_remaining = food_remaining - portion * consumption_per_portion
+        food_remaining = MAX(0, food_remaining)
+        
+        // Update global state
+        SYSTEM_STATE.feeder_food_remaining = food_remaining
+        SYSTEM_STATE.last_feed_time = CURRENT_TIMESTAMP()
+        
+        WAIT 0.8 seconds
+        PRINT: "[SmartFeeder {device_id}] Feeding completed, remaining: {food_remaining}%"
+        
+        IF food_remaining == 0 THEN
+            RETURN "food_exhausted"
+        ELSE
+            RETURN "feed_success"
+        END IF
+    END FUNCTION
+END MODULE
+
+
+// Device Control Client Module
+MODULE DeviceControlClient
+    FUNCTION initialize(feeder_instance)
+        feeder = feeder_instance
+    END FUNCTION
+
+    FUNCTION process_feed_command(portion)
+        PRINT: "[Device Control] Received feeding command, processing..."
+        
+        // Step 1: Query device status
+        device_status = feeder.get_status()
+        
+        // Exception branch: Device offline
+        IF device_status.status != "online" THEN
+            PRINT: "[Device Control] Device is offline, cannot execute command"
+            RETURN "device_offline"
+        END IF
+
+        // --------------------------
+        // Corresponds to Sequence Diagram ALT Branch: Sufficient/Insufficient Food
+        // --------------------------
+        IF device_status.food_remaining >= portion * 4 THEN
+            // Branch 1: Sufficient food, execute feeding
+            execution_result = feeder.execute_feed(portion)
+            RETURN execution_result
+        ELSE
+            // Branch 2: Insufficient food, trigger alert
+            AlertModule.trigger_food_shortage_alert(device_status.food_remaining)
+            RETURN "food_shortage"
+        END IF
+    END FUNCTION
+END MODULE
+
+
+// MQTT Broker Module
+MODULE MQTTBroker
+    FUNCTION initialize()
+        subscribers = EMPTY_DICTIONARY  // Format: {topic: [subscriber1, subscriber2...]}
+    END FUNCTION
+
+    FUNCTION subscribe(topic, client)
+        IF topic NOT IN subscribers THEN
+            subscribers[topic] = EMPTY_LIST
+        END IF
+        subscribers[topic].APPEND(client)
+        PRINT: "[MQTT Broker] {client.__name__} subscribed to topic: {topic}"
+    END FUNCTION
+
+    FUNCTION publish(topic, message)
+        PRINT: "\n[MQTT Broker] Received message on topic: {topic}"
+        IF topic IN subscribers THEN
+            FOR EACH subscriber IN subscribers[topic]
+                subscriber.on_message(topic, message)
+            END FOR
+        END IF
+    END FUNCTION
+END MODULE
+
+
+// Owner Mobile App Module
+MODULE OwnerMobileApp
+    FUNCTION initialize(user_id, mqtt_broker_instance)
+        user_id = user_id
+        mqtt_broker = mqtt_broker_instance
+        mqtt_broker.subscribe("petcare/feeder/01/status", THIS_INSTANCE)
+        mqtt_broker.subscribe("petcare/alert/feeder", THIS_INSTANCE)
+    END FUNCTION
+
+    FUNCTION on_message(topic, message)
+        PRINT: "[Mobile App] Received message on topic: {topic}"
+    END FUNCTION
+
+    FUNCTION remote_feed(optional: portion)
+        PRINT: "\n" + "="*50
+        PRINT: "===== STARTING REMOTE FEEDING PROCESS ====="
+        
+        // Step 1: Permission verification
+        IF NOT AuthClient.verify_user_permission(user_id) THEN
+            RETURN "permission_denied"
+        END IF
+
+        // Step 2: Publish command to MQTT
+        feed_command = {"user_id": user_id, "portion": portion}
+        mqtt_broker.publish("petcare/control/feeder/01", feed_command)
+
+        // Step 3: Device control client processes command
+        feeder = SmartFeeder.initialize("feeder_01")
+        device_control = DeviceControlClient.initialize(feeder)
+        execution_result = device_control.process_feed_command(portion)
+
+        // Step 4: Publish execution result
+        mqtt_broker.publish("petcare/feeder/01/status", {"result": execution_result})
+
+        // Step 5: Save operation log
+        DatabaseClient.save_operation_log({
+            "user_id": user_id,
+            "action": "remote_feed",
+            "portion": portion,
+            "result": execution_result,
+            "timestamp": CURRENT_TIMESTAMP()
+        })
+
+        PRINT: "\n===== REMOTE FEEDING PROCESS COMPLETED, Result: {execution_result} ====="
+        RETURN execution_result
+    END FUNCTION
+END MODULE

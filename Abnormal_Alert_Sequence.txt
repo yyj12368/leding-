@@ -1,0 +1,124 @@
+MQTT-Based Smart Pet Care System
+Pet Health Abnormal Alert Full Process UML Sequence Diagram - Complete Pseudo-Code
+Activity Led Learning
+CUH405CMD2526MARJUL - Class2-Team6
+Author: Yuanjie Ye(yey29@coventry.ac.uk)
+
+
+
+// Smart Collar Module
+MODULE SmartCollar
+    FUNCTION initialize(collar_id, pet_id)
+        collar_id = collar_id
+        pet_id = pet_id
+        base_temp = 38.2
+        base_activity = 300
+    END FUNCTION
+
+    // --------------------------
+    // Corresponds to Sequence Diagram LOOP: Collect every 30 seconds
+    // --------------------------
+    FUNCTION collect_health_data()
+        PRINT: "\n[SmartCollar {collar_id}] Starting health data collection..."
+        
+        // Normal fluctuations
+        temp = base_temp + RANDOM_FLOAT(-0.5, 0.5)
+        activity = MAX(0, base_activity + RANDOM_INTEGER(-150, 200))
+        
+        // 10% probability of triggering anomaly
+        IF RANDOM_FLOAT() < 0.1 THEN
+            IF RANDOM_FLOAT() < 0.5 THEN
+                temp = base_temp + RANDOM_FLOAT(1.0, 2.5)  // High temperature anomaly
+            ELSE
+                activity = MAX(0, base_activity - RANDOM_INTEGER(250, 350))  // Low activity anomaly
+            END IF
+        END IF
+
+        health_data = {
+            "pet_id": pet_id,
+            "temperature": ROUND(temp, 1),
+            "activity": INTEGER(activity),
+            "location": RANDOM_CHOICE(["home", "yard", "living_room"]),
+            "timestamp": CURRENT_TIMESTAMP()
+        }
+        PRINT: "[SmartCollar {collar_id}] Collection completed: Temp={health_data.temperature}°C, Activity={health_data.activity}"
+        RETURN health_data
+    END FUNCTION
+END MODULE
+
+
+// Anomaly Detection Client Module
+MODULE AnomalyDetectionClient
+    FUNCTION detect_anomaly(health_data)
+        PRINT: "\n[Anomaly Detection] Starting data analysis..."
+        
+        // Get personalized health baseline
+        health_baseline = DatabaseClient.get_pet_health_baseline(health_data.pet_id)
+        
+        // Check temperature
+        temp = health_data.temperature
+        IF temp < health_baseline.temp_range[0] THEN
+            PRINT: "[Anomaly Detection] Low temperature anomaly: {temp}°C"
+            RETURN (TRUE, "low_temperature", 2)  // (is_abnormal, type, level:2=Emergency)
+        ELIF temp > health_baseline.temp_range[1] THEN
+            PRINT: "[Anomaly Detection] High temperature anomaly: {temp}°C"
+            RETURN (TRUE, "high_temperature", 2)
+        END IF
+
+        // Check activity
+        activity = health_data.activity
+        IF activity < health_baseline.activity_range[0] THEN
+            PRINT: "[Anomaly Detection] Low activity anomaly: {activity}"
+            RETURN (TRUE, "low_activity", 1)  // Level:1=Normal
+        END IF
+
+        PRINT: "[Anomaly Detection] Data normal, no anomalies detected"
+        RETURN (FALSE, "normal", 0)
+    END FUNCTION
+END MODULE
+
+
+// SMS Notification Client Module
+MODULE SmsNotificationClient
+    FUNCTION send_emergency_sms(phone_number, message)
+        PRINT: "[SMS System] Sent emergency SMS to {phone_number}: {message}"
+    END FUNCTION
+END MODULE
+
+
+// Health Alert Module
+MODULE HealthAlertModule
+    FUNCTION initialize(mobile_app_instance, owner_phone)
+        mobile_app = mobile_app_instance
+        owner_phone = owner_phone
+    END FUNCTION
+
+    FUNCTION trigger_alert(alert_type, alert_level, health_data)
+        PRINT: "\n[Health Alert] Triggered {alert_type} alert, Level: {alert_level}"
+        
+        alert_message = "Pet health anomaly: {alert_type}, Temp={health_data.temperature}°C, Activity={health_data.activity}"
+
+        // --------------------------
+        // Corresponds to Sequence Diagram ALT Branch: Alert Level Diversion
+        // --------------------------
+        IF alert_level == 2 THEN
+            // Branch 1: Emergency Alert → App + SMS
+            PRINT: "[Health Alert] EMERGENCY ALERT: Pushing to both App and SMS"
+            mobile_app.on_message("petcare/alert/pet_health", {"message": alert_message, "level": "emergency"})
+            SmsNotificationClient.send_emergency_sms(owner_phone, alert_message)
+        ELSE
+            // Branch 2: Normal Alert → App only
+            PRINT: "[Health Alert] Normal alert: Pushing to App only"
+            mobile_app.on_message("petcare/alert/pet_health", {"message": alert_message, "level": "normal"})
+        END IF
+
+        // Save alert log
+        DatabaseClient.save_alert_log({
+            "pet_id": health_data.pet_id,
+            "alert_type": alert_type,
+            "alert_level": alert_level,
+            "data": health_data,
+            "timestamp": CURRENT_TIMESTAMP()
+        })
+    END FUNCTION
+END MODULE
